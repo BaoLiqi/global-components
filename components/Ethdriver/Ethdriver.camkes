@@ -25,7 +25,7 @@ component Ethdriver82574 {
 
     consumes IRQ irq;
     dataport Buf(0x20000) EthDriver;
-
+    attribute int dma_pool_cached = 1;
 
     composition {
         dynamic_untyped_allocators_connections(init_dynamic)
