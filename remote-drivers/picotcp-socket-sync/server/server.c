@@ -49,15 +49,32 @@ int num_clients;
 int emit_client;
 int emit_client_async;
 
+#define MAX_CLIENTS 16
+int emit_clients[MAX_CLIENTS];
+
 /*
  * Gets the client's ID and checks that it is valid.
  */
-static inline seL4_Word client_check(void)
+static inline seL4_Word client_attr_check(void)
 {
     /* Client IDs start from one to avoid using the zero badge */
     seL4_Word client_id = pico_control_get_sender_id();
     ZF_LOGF_IF(client_id >= num_clients, "Client ID is greater than the number of clients registered!");
-    return client_id;
+    return pico_control_get_sender_attr();
+}
+
+static inline seL4_Word client_attr_check_send(void)
+{
+    seL4_Word client_id = pico_send_get_sender_id();
+    ZF_LOGF_IF(client_id >= num_clients, "Client ID is greater than the number of clients registered!");
+    return pico_send_get_sender_attr();
+}
+
+static inline seL4_Word client_attr_check_recv(void)
+{
+    seL4_Word client_id = pico_recv_get_sender_id();
+    ZF_LOGF_IF(client_id >= num_clients, "Client ID is greater than the number of clients registered!");
+    return pico_recv_get_sender_attr();
 }
 
 /*
@@ -84,28 +101,28 @@ static int server_control_common(seL4_Word client_id, int socket_fd, picoserver_
  * their sockets etc.
  */
 static int server_communication_common(seL4_Word client_id, int socket_fd, int len, int buffer_offset,
-                                       size_t buffer_size, picoserver_socket_t **ret_socket,
-                                       void **ret_buffer)
+    size_t buffer_size, picoserver_socket_t **ret_socket,
+    void **ret_buffer)
 {
-    ZF_LOGF_IF(ret_socket == NULL || ret_buffer == NULL, "Passed in NULL for ret_socket or ret_buffer");
+ZF_LOGF_IF(ret_socket == NULL || ret_buffer == NULL, "Passed in NULL for ret_socket or ret_buffer");
 
-    if (socket_fd < 0 || len < 0 || buffer_offset < 0) {
-        return -1;
-    }
+if (socket_fd < 0 || len < 0 || buffer_offset < 0) {
+return -1;
+}
 
-    if ((buffer_offset + len) > buffer_size) {
-        /* Make sure we don't overflow the buffer */
-        return -1;
-    }
+if ((buffer_offset + len) > buffer_size) {
+/* Make sure we don't overflow the buffer */
+return -1;
+}
 
-    *ret_socket = client_get_socket(client_id, socket_fd);
-    if (*ret_socket == NULL) {
-        return -1;
-    }
+*ret_socket = client_get_socket(client_id, socket_fd);
+if (*ret_socket == NULL) {
+return -1;
+}
 
-    *ret_buffer += buffer_offset;
+*ret_buffer += buffer_offset;
 
-    return 0;
+return 0;
 }
 
 
@@ -161,12 +178,13 @@ static void socket_cb(uint16_t ev, struct pico_socket *s)
                    client_id + 1, client_socket->socket_fd);
 
         emit_client = 1;
+        emit_clients[client_id] = 1;
     }
 }
 
 int pico_control_open(bool is_udp)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word client_id = client_attr_check();
     picoserver_socket_t *new_socket = calloc(1, sizeof(picoserver_socket_t));
     if (new_socket == NULL) {
         ZF_LOGE("Failed to malloc memory for the picoserver struct");
@@ -197,7 +215,7 @@ int pico_control_open(bool is_udp)
 
 int pico_control_bind(int socket_fd, uint32_t local_addr, uint16_t port)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word client_id = client_attr_check();
 
 
     picoserver_socket_t *client_socket = NULL;
@@ -215,7 +233,7 @@ int pico_control_bind(int socket_fd, uint32_t local_addr, uint16_t port)
 
 int pico_control_connect(int socket_fd, uint32_t server_addr, uint16_t port)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word client_id = client_attr_check();
 
     picoserver_socket_t *client_socket = NULL;
 
@@ -232,7 +250,7 @@ int pico_control_connect(int socket_fd, uint32_t server_addr, uint16_t port)
 
 int pico_control_listen(int socket_fd, int backlog)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word client_id = client_attr_check();
 
     picoserver_socket_t *client_socket = NULL;
 
@@ -247,7 +265,7 @@ int pico_control_listen(int socket_fd, int backlog)
 
 picoserver_peer_t pico_control_accept(int socket_fd)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word client_id = client_attr_check();
 
     picoserver_peer_t peer = {0};
 
@@ -298,7 +316,7 @@ picoserver_peer_t pico_control_accept(int socket_fd)
 
 int pico_control_shutdown(int socket_fd, int mode)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word client_id = client_attr_check();
 
     picoserver_socket_t *client_socket = NULL;
 
@@ -346,7 +364,7 @@ static void cleanup_async_socket(picoserver_socket_t *client_socket)
 
 int pico_control_close(int socket_fd)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word client_id = client_attr_check();
 
     picoserver_socket_t *client_socket = NULL;
 
@@ -364,7 +382,7 @@ int pico_control_close(int socket_fd)
 
 int pico_control_set_async(int socket_fd, bool enabled)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word client_id = client_attr_check();
 
     picoserver_socket_t *client_socket = NULL;
 
@@ -390,7 +408,7 @@ int pico_control_set_async(int socket_fd, bool enabled)
 
 picoserver_event_t pico_control_event_poll(void)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word client_id = client_attr_check();
 
     /* Retrieve the client's outstanding events */
     picoserver_event_t event = {0};
@@ -412,14 +430,15 @@ int pico_control_get_ipv4(uint32_t *addr)
 
 int pico_send_write(int socket_fd, int len, int buffer_offset)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word badge =  pico_send_enumerate_badge(pico_send_get_sender_id());
+    seL4_Word client_id = pico_send_get_sender_attr();
     /*
      * client_id needs to be incremented here as the CAmkES generated interfaces are one off
      * from ours
      */
 
-    size_t buffer_size = pico_send_buf_size(pico_send_enumerate_badge(client_id));
-    void *client_buf = pico_send_buf(pico_send_enumerate_badge(client_id));
+    size_t buffer_size = pico_send_buf_size(badge);
+    void *client_buf = pico_send_buf(badge);
     picoserver_socket_t *client_socket = NULL;
 
     int ret = server_communication_common(client_id, socket_fd, len, buffer_offset,
@@ -434,13 +453,14 @@ int pico_send_write(int socket_fd, int len, int buffer_offset)
 
 int pico_send_send(int socket_fd, int len, int buffer_offset)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word badge =  pico_send_enumerate_badge(pico_send_get_sender_id());
+    seL4_Word client_id = pico_send_get_sender_attr();
     /*
      * client_id needs to be incremented here as the CAmkES generated interfaces are one off
      * from ours
      */
-    size_t buffer_size = pico_send_buf_size(pico_send_enumerate_badge(client_id));
-    void *client_buf = pico_send_buf(pico_send_enumerate_badge(client_id));
+    size_t buffer_size = pico_send_buf_size(badge);
+    void *client_buf = pico_send_buf(badge);
     picoserver_socket_t *client_socket = NULL;
 
     int ret = server_communication_common(client_id, socket_fd, len, buffer_offset,
@@ -455,13 +475,14 @@ int pico_send_send(int socket_fd, int len, int buffer_offset)
 
 int pico_send_sendto(int socket_fd, int len, int buffer_offset, uint32_t dst_addr, uint16_t remote_port)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word badge =  pico_send_enumerate_badge(pico_send_get_sender_id());
+    seL4_Word client_id = pico_send_get_sender_attr();
     /*
      * client_id needs to be incremented here as the CAmkES generated interfaces are one off
      * from ours
      */
-    size_t buffer_size = pico_send_buf_size(pico_send_enumerate_badge(client_id));
-    void *client_buf = pico_send_buf(pico_send_enumerate_badge(client_id));
+    size_t buffer_size = pico_send_buf_size(badge);
+    void *client_buf = pico_send_buf(badge);
     picoserver_socket_t *client_socket = NULL;
 
     int ret = server_communication_common(client_id, socket_fd, len, buffer_offset,
@@ -478,13 +499,14 @@ int pico_send_sendto(int socket_fd, int len, int buffer_offset, uint32_t dst_add
 
 int pico_recv_read(int socket_fd, int len, int buffer_offset)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word badge =  pico_recv_enumerate_badge(pico_recv_get_sender_id());
+    seL4_Word client_id = pico_recv_get_sender_attr();
     /*
      * client_id needs to be incremented here as the CAmkES generated interfaces are one off
      * from ours
      */
-    size_t buffer_size = pico_recv_buf_size(pico_recv_enumerate_badge(client_id));
-    void *client_buf = pico_recv_buf(pico_recv_enumerate_badge(client_id));
+    size_t buffer_size = pico_recv_buf_size(badge);
+    void *client_buf = pico_recv_buf(badge);
     picoserver_socket_t *client_socket = NULL;
 
     int ret = server_communication_common(client_id, socket_fd, len, buffer_offset,
@@ -499,13 +521,14 @@ int pico_recv_read(int socket_fd, int len, int buffer_offset)
 
 int pico_recv_recv(int socket_fd, int len, int buffer_offset)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word badge =  pico_recv_enumerate_badge(pico_recv_get_sender_id());
+    seL4_Word client_id = pico_recv_get_sender_attr();
     /*
      * client_id needs to be incremented here as the CAmkES generated interfaces are one off
      * from ours
      */
-    size_t buffer_size = pico_recv_buf_size(pico_recv_enumerate_badge(client_id));
-    void *client_buf = pico_recv_buf(pico_recv_enumerate_badge(client_id));
+    size_t buffer_size = pico_recv_buf_size(badge);
+    void *client_buf = pico_recv_buf(badge);
     picoserver_socket_t *client_socket = NULL;
 
     int ret = server_communication_common(client_id, socket_fd, len, buffer_offset,
@@ -513,21 +536,21 @@ int pico_recv_recv(int socket_fd, int len, int buffer_offset)
     if (ret) {
         return -1;
     }
-
     ret = pico_socket_recv(client_socket->socket, client_buf, len);
-
+        
     return ret;
 }
 
 int pico_recv_recvfrom(int socket_fd, int len, int buffer_offset, uint32_t *src_addr, uint16_t *remote_port)
 {
-    seL4_Word client_id = client_check();
+    seL4_Word badge =  pico_recv_enumerate_badge(pico_recv_get_sender_id());
+    seL4_Word client_id = pico_recv_get_sender_attr();
     /*
      * client_id needs to be incremented here as the CAmkES generated interfaces are one off
      * from ours
      */
-    size_t buffer_size = pico_recv_buf_size(pico_recv_enumerate_badge(client_id));
-    void *client_buf = pico_recv_buf(pico_recv_enumerate_badge(client_id));
+    size_t buffer_size = pico_recv_buf_size(badge);
+    void *client_buf = pico_recv_buf(badge);
     picoserver_socket_t *client_socket = NULL;
 
     int ret = server_communication_common(client_id, socket_fd, len, buffer_offset,
@@ -545,10 +568,12 @@ int pico_recv_recvfrom(int socket_fd, int len, int buffer_offset, uint32_t *src_
 
 static void notify_client(UNUSED seL4_Word badge, void *cookie)
 {
-    if (emit_client) {
-        pico_control_emit(1);
-        emit_client = 0;
-    }
+    for (int id=0;id<num_clients;id++){
+        if(emit_clients[id] || true){
+            pico_control_emit(id);
+            emit_clients[id]=0;
+        }
+    }        
     if (emit_client_async) {
         tx_virtqueue.notify();
         emit_client_async = 0;
@@ -827,6 +852,9 @@ static void tx_queue_handle_irq(seL4_Word badge, void *cookie)
 
 int picotcp_socket_sync_server_init_late(register_callback_handler_fn_t callback_handler)
 {
+    for(int i=0;i<MAX_CLIENTS;i++){
+        emit_clients[i]=0;
+    }
     callback_handler(0, "notify_client", notify_client, NULL);
     return 0;
 }
