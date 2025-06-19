@@ -63,6 +63,20 @@ seL4_Word /*? me.interface.name ?*/_get_sender_id(void) {
     return -1;
 }
 
+int /*? me.interface.name ?*/_get_sender_attr(void) {
+    switch (/*? connector.badge_symbol ?*/) {
+    /*- for from_end in me.parent.from_ends -*/
+        /*- set f_attr = configuration[from_end.instance.name].get("%s_attributes" % from_end.interface.name, -1) -*/
+        /* client_name = /*? from_end.instance.name ?*/ */
+        /* attr = /*? f_attr ?*/ */
+        case /*? connector.badges[loop.index0] ?*/:
+            return /*? f_attr ?*/;
+    /*- endfor -*/
+    default:
+        ZF_LOGE("Invalid Badge: %"PRIdPTR" doesn't match any client ID", /*? connector.badge_symbol ?*/);
+    }
+    return -1;
+}
 
 /*- set instance = me.instance.name -*/
 /*- set interface = me.interface.name -*/
